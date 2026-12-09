@@ -1,0 +1,50 @@
+# Rebuilds the WeOuri story website from Supabase and publishes it with GitHub Pages.
+# Runs every 15 minutes (so stories published in Studio appear shortly after), on every push,
+# and on demand (Actions > Build story site > Run workflow).
+name: Build story site
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # only for the keep-alive commit below
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build pages from Supabase
+        run: python3 build.py --out dist --base "${{ vars.SITE_BASE || 'https://stories.weouri.com' }}"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: deploy
+        uses: actions/deploy-pages@v4
+      # GitHub pauses scheduled runs in repositories with no commits for 60 days.
+      # Once a month, record a tiny commit so the 15-minute refresh keeps running.
+      - name: Keep the schedule alive
+        if: github.event_name == 'schedule'
+        run: |
+          last=$(git log -1 --format=%ct)
+          if [ $(( $(date +%s) - last )) -gt 2592000 ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            date -u +%F > .last-refresh
+            git add .last-refresh && git commit -m "Keep the scheduled refresh active" && git push
+          fi
