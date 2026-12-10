@@ -135,7 +135,7 @@ def page(*, base, path, lang, title, description, image, content, alternates=())
 <body>
 <header class="site"><a href="{base}/"><img src="{base}/static/logo.png" alt="WeOuri" class="logo"></a></header>
 {content}
-<footer class="site"><a href="{base}/">WeOuri</a> · fingerboard culture, made by the people in it</footer>
+<footer class="site"><a href="{base}/">WeOuri</a> · fingerboard culture, made by the people in it · <a href="{base}/privacy/">Privacy</a></footer>
 </body>
 </html>
 """
@@ -230,10 +230,15 @@ def build(out, base):
     (out / "404.html").write_text(page(base=base, path="/404.html", lang="en", title="Not found · WeOuri",
                                        description="", image=None,
                                        content=f'<main><h1 class="home">This story isn\'t here</h1><p><a href="{base}/">See all stories</a></p></main>'))
-    urls = [base + "/"] + [base + story_path(s, l) for s in stories for l in langs_of(s)]
+    (out / "privacy").mkdir()
+    (out / "privacy" / "index.html").write_text(page(
+        base=base, path="/privacy/", lang="en", title="Privacy policy · WeOuri",
+        description="What the WeOuri app and website collect, why, and how to delete it.", image=None,
+        content=(HERE / "pages" / "privacy.html").read_text()))
+    urls = [base + "/", base + "/privacy/"] + [base + story_path(s, l) for s in stories for l in langs_of(s)]
     (out / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
                                      + "".join(f"<url><loc>{html.escape(u)}</loc></url>\n" for u in urls) + "</urlset>\n")
-    print(f"Built {len(stories)} stories ({len(urls) - 1} pages) into {out} for {base}")
+    print(f"Built {len(stories)} stories ({len(urls) - 2} story pages + privacy) into {out} for {base}")
 
 
 if __name__ == "__main__":
