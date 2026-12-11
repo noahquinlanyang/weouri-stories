@@ -23,19 +23,42 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: https://stories.weouri.com
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Build pages from Supabase
         run: python3 build.py --out dist --base "${{ vars.SITE_BASE || 'https://stories.weouri.com' }}"
-      - uses: actions/upload-pages-artifact@v3
+      # The build is repeatable, so a fingerprint of it tells whether anything changed since the live site.
+      # Scheduled runs with nothing new stop here; GitHub Pages deploys are the step that sometimes fails.
+      - name: Check for changes
+        id: changes
+        run: |
+          hash=$(cd dist && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-16)
+          echo "$hash" > dist/build-hash.txt
+          live=$(curl -fsS --max-time 20 "${{ vars.SITE_BASE || 'https://stories.weouri.com' }}/build-hash.txt" || true)
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$hash" = "$live" ]; then
+            echo "No changes since the live site ($hash)."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.changes.outputs.deploy == 'true'
+        uses: actions/upload-pages-artifact@v5
         with:
           path: dist
       - id: deploy
-        uses: actions/deploy-pages@v4
+        if: steps.changes.outputs.deploy == 'true'
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+      # GitHub Pages now and then can't find the artifact it was just given; one more try fixes it.
+      - name: Wait before trying again
+        if: steps.changes.outputs.deploy == 'true' && steps.deploy.outcome == 'failure'
+        run: sleep 30
+      - if: steps.changes.outputs.deploy == 'true' && steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@v5
       # GitHub pauses scheduled runs in repositories with no commits for 60 days.
       # Once a month, record a tiny commit so the 15-minute refresh keeps running.
       - name: Keep the schedule alive
